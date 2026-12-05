@@ -11,6 +11,8 @@ nonisolated struct PendingEngagement: Codable, Identifiable {
     var snippet: String
     var draft: String
     var kind: String
+    /// Which promotion the reply was about; nil for replies queued before this existed.
+    var topicID: UUID? = nil
     var date = Date()
 }
 

@@ -41,6 +41,17 @@
                ReferencedContainer = "container:DM-Marketer.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "0A23421E2F8BD7AE00E53B5D"
+               BuildableName = "DM-MarketerUITests.xctest"
+               BlueprintName = "DM-MarketerUITests"
+               ReferencedContainer = "container:DM-Marketer.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

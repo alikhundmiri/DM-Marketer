@@ -12,6 +12,7 @@ final class Engagement {
     var kind: String
     var createdAt: Date
     var gotReply: Bool
+    var topicID: UUID? = nil
 
     init(_ item: PendingEngagement) {
         self.id = item.id
@@ -22,5 +23,6 @@ final class Engagement {
         self.kind = item.kind
         self.createdAt = item.date
         self.gotReply = false
+        self.topicID = item.topicID
     }
 }

@@ -67,6 +67,11 @@ final class ShareModel {
     /// Characters of conversation sent to the model; lowered if the 4,096-token window overflows.
     private var conversationLimit = 3000
 
+    var isFailed: Bool {
+        if case .failed = phase { return true }
+        return false
+    }
+
     var quotaText: String {
         DraftQuota.isUnlocked ? "" : "\(DraftQuota.remaining) of \(DraftQuota.freeLimit) free drafts left."
     }
@@ -74,6 +79,7 @@ final class ShareModel {
 
     private let started = Date()
     private var session: LanguageModelSession?
+    private var generation: Task<Void, Never>?
     private var appleModelReady: Bool { session != nil }
 
     // MARK: Flow
@@ -96,7 +102,7 @@ final class ShareModel {
             if topics.isEmpty {
                 phase = .failed("Add what you're promoting in SlydeBack first, then share again.")
             } else if appleModelReady {
-                await generate()
+                startGenerating()
             } else {
                 phase = .failed("SlydeBack needs Apple Intelligence (iPhone 15 Pro or newer). Open the app to check your device.")
             }
@@ -107,7 +113,7 @@ final class ShareModel {
         switch SystemLanguageModel.default.availability {
         case .available:
             note("Apple model: available")
-            let session = LanguageModelSession(instructions: Self.instructions)
+            let session = LanguageModelSession(instructions: Self.instructions(for: selectedTopic))
             session.prewarm()
             self.session = session
         case .unavailable(let reason):
@@ -164,7 +170,7 @@ final class ShareModel {
     // MARK: Path A — Apple model in the sheet
 
     func generate() async {
-        guard let session, let context, let topic = selectedTopic, !session.isResponding else { return }
+        guard let session, let context, let topic = selectedTopic else { return }
         if !countedThisShare, !DraftQuota.canDraft {
             phase = .failed("You've used your \(DraftQuota.freeLimit) free drafts. Open SlydeBack to unlock unlimited drafts.")
             return
@@ -176,8 +182,10 @@ final class ShareModel {
         noteMemory("before generate")
         do {
             for try await snapshot in session.streamResponse(to: Self.prompt(kind: kind, topic: topic, context: context, conversationLimit: conversationLimit, hint: hint)) {
+                try Task.checkCancellation()
                 draft = snapshot.content
             }
+            try Task.checkCancellation()
             note("generated in \(Int(Date().timeIntervalSince(t0) * 1000))ms")
             noteMemory("after generate")
             UsageStats.recordDraft(milliseconds: Int(Date().timeIntervalSince(t0) * 1000))
@@ -186,11 +194,14 @@ final class ShareModel {
                 countedThisShare = true
             }
             phase = .drafted
+        } catch is CancellationError {
+            return  // Replaced by a newer draft (promotion or format switched).
         } catch let error as LanguageModelSession.GenerationError {
+            if Task.isCancelled { return }
             if case .exceededContextWindowSize = error, conversationLimit > 800 {
                 // Long thread: retry once with less of it.
                 conversationLimit = 800
-                self.session = LanguageModelSession(instructions: Self.instructions)
+                self.session = LanguageModelSession(instructions: Self.instructions(for: topic))
                 await generate()
                 return
             }
@@ -198,17 +209,37 @@ final class ShareModel {
             note("generation error: \(error)")
             phase = .failed("Apple Intelligence couldn't write this one. Try again in a moment.")
         } catch {
+            if Task.isCancelled { return }
             UsageStats.recordError()
             note("generation error: \(error)")
             phase = .failed("Apple Intelligence couldn't write this one. Try again in a moment.")
         }
     }
 
+    private func startGenerating() {
+        generation?.cancel()
+        generation = Task { await generate() }
+    }
+
+    /// Cancels any draft still streaming and writes a fresh one with the current choices.
     func regenerate() {
+        guard context != nil, session != nil else { return }
         UsageStats.recordRewrite()
         // Fresh session per draft — one-shot task, no transcript worth keeping.
-        session = LanguageModelSession(instructions: Self.instructions)
-        Task { await generate() }
+        session = LanguageModelSession(instructions: Self.instructions(for: selectedTopic))
+        startGenerating()
+    }
+
+    func select(_ topic: SharedTopic) {
+        guard topic.id != selectedTopic?.id else { return }
+        selectedTopicID = topic.id
+        regenerate()
+    }
+
+    func select(_ newKind: DraftKind) {
+        guard newKind != kind else { return }
+        kind = newKind
+        regenerate()
     }
 
     func copyAndClose() {
@@ -221,7 +252,8 @@ final class ShareModel {
                 handle: context.target.handle,
                 snippet: String(context.target.text.prefix(140)),
                 draft: draft,
-                kind: kind.rawValue
+                kind: kind.rawValue,
+                topicID: selectedTopic?.id
             ))
         }
         Task {
@@ -236,17 +268,20 @@ final class ShareModel {
 
     // MARK: Prompt
 
-    static let instructions = """
-    You write short, human outreach messages on behalf of an indie app maker. \
-    Write like a real person, not a brand. Be specific to the post and the conversation around it. \
-    No hashtags, no links, no em dashes. Output only the message text.
-    """
+    static func instructions(for topic: SharedTopic?) -> String {
+        let role = (topic?.promotionKind ?? .app).promptRole
+        return """
+        You write short, human replies on social media \(role). \
+        Write like a real person, not a brand. Be specific to the post and the conversation around it. \
+        No hashtags, no links, no em dashes. Output only the message text.
+        """
+    }
 
     static func prompt(kind: DraftKind, topic: SharedTopic, context: PostContext, conversationLimit: Int, hint: String) -> String {
         let format: String
         switch kind {
-        case .reply: format = "A public reply to the post. Under 240 characters. Add value first; mention the product only if it fits naturally."
-        case .dm:    format = "A private X DM to the post's author. Under 280 characters. Reference something specific they said, then a soft mention of the product."
+        case .reply: format = "A public reply to the post. Under 240 characters. Add value first; mention what I'm promoting only if it fits naturally."
+        case .dm:    format = "A private X DM to the post's author. Under 280 characters. Reference something specific they said, then a soft mention of what I'm promoting."
         case .email: format = "A reply to the email. 3–5 short sentences, friendly and direct, signed off without a name."
         }
         let voice = VoiceCardStore.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -254,7 +289,7 @@ final class ShareModel {
         let steer = hint.trimmingCharacters(in: .whitespacesAndNewlines)
         let hintSection = steer.isEmpty ? "" : "\nDIRECTION FROM ME (follow this when writing):\n\(steer.prefix(hintLimit))\n"
         return """
-        PRODUCT:
+        WHAT I'M PROMOTING:
         \(topic.promptText)
         \(voiceSection)\(hintSection)
         CONVERSATION:
@@ -278,99 +313,180 @@ final class ShareModel {
 
 // MARK: - View
 
+/// Drafts straight away with the last-used promotion; chips switch it. Everything else is behind ⋯.
 struct ShareSheetView: View {
     @Bindable var share: ShareModel
+    @State private var steering = false
+    @State private var showingPost = false
 
     var body: some View {
         NavigationStack {
-            List {
-                statusSection
-                if let context = share.context {
-                    Section("What I read") {
-                        Text(context.promptText)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(8)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 16) {
+                if !share.topics.isEmpty, !share.isFailed { promotionPicker }
+                content
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("SlydeBack")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { share.close() }
                 }
+                ToolbarItem(placement: .primaryAction) { moreMenu }
+            }
+            .sheet(isPresented: $steering) { steerSheet }
+            .sheet(isPresented: $showingPost) { postSheet }
+        }
+        .tint(Color(red: 1, green: 45 / 255, blue: 75 / 255))
+    }
+
+    // MARK: Promotion
+
+    @ViewBuilder
+    private var promotionPicker: some View {
+        if share.topics.count == 1, let only = share.topics.first {
+            Label("About \(only.name)", systemImage: only.promotionKind.symbol)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Text("About")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    ForEach(share.topics) { topic in
+                        let selected = topic.id == share.selectedTopic?.id
+                        Button { share.select(topic) } label: {
+                            Label(topic.name, systemImage: topic.promotionKind.symbol)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                                .background(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
     }
 
+    // MARK: States
+
     @ViewBuilder
-    private var statusSection: some View {
+    private var content: some View {
         switch share.phase {
         case .reading:
-            Section {
-                Label {
-                    Text("Reading the post and its thread…")
-                } icon: {
-                    ProgressView()
-                }
-            }
+            status("Reading the post…")
 
         case .writing, .drafted:
-            Section {
-                if share.topics.count > 1 {
-                    Picker("Promoting", selection: $share.selectedTopicID) {
-                        ForEach(share.topics) { Text($0.name).tag(Optional($0.id)) }
-                    }
-                    .onChange(of: share.selectedTopicID) { share.regenerate() }
-                }
-                Picker("Format", selection: $share.kind) {
-                    ForEach(DraftKind.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: share.kind) { share.regenerate() }
-
+            ScrollView {
                 if share.draft.isEmpty {
-                    Label { Text("Writing with Apple Intelligence…") } icon: { ProgressView() }
+                    status("Writing…")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    Text(share.draft).textSelection(.enabled)
-                }
-            } footer: {
-                if share.phase == .drafted {
-                    Text("Copy, then paste it into X. Not quite right? Switch format or write another. \(share.quotaText)")
+                    Text(share.draft)
+                        .font(.title3)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Section {
-                Button {
-                    share.copyAndClose()
-                } label: {
-                    Label(share.copied ? "Copied — paste it in X" : "Copy & close",
+            .padding(16)
+            .frame(maxHeight: .infinity)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            VStack(spacing: 10) {
+                Button { share.copyAndClose() } label: {
+                    Label(share.copied ? "Copied, go paste it" : "Copy",
                           systemImage: share.copied ? "checkmark.circle.fill" : "doc.on.doc")
                         .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
                 }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .disabled(share.phase != .drafted || share.copied)
-                Button("Write another version") { share.regenerate() }
-                    .disabled(share.phase != .drafted)
+
+                Button { share.regenerate() } label: {
+                    Label("Another", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .disabled(share.phase != .drafted)
+
+                if !share.quotaText.isEmpty {
+                    Text(share.quotaText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            Section {
-                TextField("e.g. show empathy, mention X and Y, then pitch", text: $share.hint, axis: .vertical)
+
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+            Button("Close") { share.close() }
+                .buttonStyle(.bordered)
+        }
+    }
+
+    private func status(_ text: String) -> some View {
+        Label { Text(text) } icon: { ProgressView() }
+            .foregroundStyle(.secondary)
+    }
+
+    // MARK: ⋯ menu
+
+    private var moreMenu: some View {
+        Menu {
+            Picker("Format", selection: Binding(get: { share.kind }, set: { share.select($0) })) {
+                ForEach(DraftKind.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Button { steering = true } label: { Label("Tell it what to say…", systemImage: "text.bubble") }
+            Button { showingPost = true } label: { Label("What I read", systemImage: "eye") }
+                .disabled(share.context == nil)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .disabled(share.phase == .reading)
+    }
+
+    private var steerSheet: some View {
+        NavigationStack {
+            Form {
+                TextField("e.g. be kind, mention the free tier", text: $share.hint, axis: .vertical)
                     .lineLimit(1...4)
                     .onChange(of: share.hint) { _, new in
                         if new.count > ShareModel.hintLimit { share.hint = String(new.prefix(ShareModel.hintLimit)) }
                     }
-                Button("Write with this direction") { share.regenerate() }
-                    .disabled(share.phase != .drafted || share.hint.trimmingCharacters(in: .whitespaces).isEmpty)
-            } header: {
-                Text("Steer the reply")
-            } footer: {
-                Text("\(share.hint.count)/\(ShareModel.hintLimit)")
             }
-
-        case .failed(let message):
-            Section {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                Button("Close") { share.close() }
+            .navigationTitle("Tell it what to say")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { steering = false } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Write") {
+                        steering = false
+                        share.regenerate()
+                    }
+                    .disabled(share.hint.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
         }
+        .presentationDetents([.height(220)])
+    }
+
+    private var postSheet: some View {
+        NavigationStack {
+            ScrollView {
+                Text(share.context?.promptText ?? "")
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            }
+            .navigationTitle("What I read")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingPost = false } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

@@ -60,7 +60,7 @@ struct PendingShareTopicPickerView: View {
                     }
                 }
             }
-            .navigationTitle("Choose a Topic")
+            .navigationTitle("Reply about…")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -106,9 +106,9 @@ struct PendingShareTopicPickerView: View {
             Image(systemName: "folder.badge.questionmark")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
-            Text("No topics yet")
+            Text("Nothing to promote yet")
                 .font(.title3.weight(.semibold))
-            Text("Create a topic first from the Topics tab, then share posts into it.")
+            Text("Add what you promote on the home screen first, then paste the post again.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

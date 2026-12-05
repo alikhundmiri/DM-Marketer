@@ -7,16 +7,21 @@ final class Topic {
     var name: String
     var promotionDescription: String
     var link: String
+    /// PromotionKind raw value. Defaulted so existing stores migrate.
+    var kind: String = "app"
     var createdAt: Date
 
     @Relationship(deleteRule: .cascade, inverse: \Chat.topic)
     var chats: [Chat]
 
-    init(name: String, promotionDescription: String, link: String) {
+    var promotionKind: PromotionKind { PromotionKind(rawValue: kind) ?? .other }
+
+    init(name: String, promotionDescription: String, link: String, kind: PromotionKind = .app) {
         self.id = UUID()
         self.name = name
         self.promotionDescription = promotionDescription
         self.link = link
+        self.kind = kind.rawValue
         self.createdAt = Date()
         self.chats = []
     }

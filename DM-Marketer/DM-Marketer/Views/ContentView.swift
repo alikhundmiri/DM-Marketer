@@ -54,7 +54,7 @@ struct ContentView: View {
 
     private var topicsSnapshot: [SharedTopic] {
         topics.sorted { $0.createdAt < $1.createdAt }.map {
-            SharedTopic(id: $0.id, name: $0.name, promotionDescription: $0.promotionDescription, link: $0.link)
+            SharedTopic(id: $0.id, name: $0.name, promotionDescription: $0.promotionDescription, link: $0.link, kind: $0.kind)
         }
     }
 

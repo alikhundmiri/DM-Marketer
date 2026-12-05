@@ -46,12 +46,12 @@ Before writing the DM, silently observe:
         let voiceSection = voice.isEmpty ? "" : "\nMY VOICE (write the way I write):\n\(voice)\n"
 
         return """
-        You are helping write a single outreach DM on behalf of the maker of this product.
+        You are helping write a single outreach DM \(topic.promotionKind.promptRole).
 
-        VOICE: You are a real person — the founder or maker — not a marketing bot. You write the way you talk. You are genuinely trying to help, not sell. You reached out because something in their post clicked with a problem you solved.
+        VOICE: You are a real person, not a marketing bot. You write the way you talk. You are genuinely trying to help, not sell. You reached out because something in their post clicked with a problem you solved.
 
-        PRODUCT / SERVICE TO PROMOTE:
-        \(productDesc)
+        WHAT I'M PROMOTING (\(topic.promotionKind.promptNoun)):
+        \(topic.name): \(productDesc)
         \(voiceSection)\(postSection)
         PLATFORM: \(platformGuide)
 

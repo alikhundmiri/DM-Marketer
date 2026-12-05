@@ -11,7 +11,7 @@ struct ContextCardTests {
             link: "https://example.com"
         )
         let text = topic.promptText
-        #expect(text.contains("Invoicer: "))
+        #expect(text.contains("Invoicer (an app): "))
         #expect(text.filter { $0 == "z" }.count == ContextBudget.productCardLimit)
         #expect(text.contains("https://example.com"))
     }
@@ -87,5 +87,54 @@ struct QuotaTests {
         let engagement = Engagement(item)
         #expect(!engagement.gotReply)
         #expect(engagement.id == item.id)
+    }
+}
+
+struct PromotionInputTests {
+
+    @Test func oldSharedTopicsWithoutKindStillDecode() throws {
+        let json = #"[{"id":"7D0C7E8E-2C55-4C55-9A3B-4A0C0A0C0A0C","name":"A","promotionDescription":"b","link":""}]"#
+        let topics = try JSONDecoder().decode([SharedTopic].self, from: Data(json.utf8))
+        #expect(topics.first?.promotionKind == .app)
+    }
+
+    @Test func kindShowsUpInThePrompt() {
+        let topic = SharedTopic(id: UUID(), name: "Ali", promotionDescription: "iOS dev", link: "", kind: PromotionKind.job.rawValue)
+        #expect(topic.promptText.hasPrefix("Ali (a person looking for work): "))
+    }
+
+    @Test func fitCutsAtASentenceAndNeverMidWord() {
+        let text = "First sentence is here. Second one is a bit longer than the first. Third never fits"
+        let cut = ContextCompressor.fit(text, to: 70)
+        #expect(cut == "First sentence is here. Second one is a bit longer than the first.")
+        let words = ContextCompressor.fit("alpha beta gamma delta", to: 13)
+        #expect(words == "alpha beta")
+        #expect(ContextCompressor.fit("short", to: 600) == "short")
+    }
+
+    @Test func splitKeepsAllTextAndRespectsTheLimit() {
+        let paragraph = String(repeating: "word ", count: 60) + "end.\n"
+        let text = String(repeating: paragraph, count: 40)
+        let chunks = ContextCompressor.split(text, every: 1000)
+        #expect(chunks.count > 1)
+        #expect(chunks.allSatisfy { $0.count <= 1000 })
+        #expect(chunks.joined() == text)
+    }
+
+    @Test func firstLinkIsFound() {
+        #expect(ContextCompressor.firstLink(in: "check https://slydeback.app/now ok") == "https://slydeback.app/now")
+        #expect(ContextCompressor.firstLink(in: "no link here").isEmpty)
+    }
+
+    @Test func pageTextKeepsTitleAndDropsScripts() {
+        let html = """
+        <html><head><title>Invoicely &amp; Co</title><meta name="description" content="Invoices in 10 seconds">
+        <script>var x = 1;</script><style>p{}</style></head><body><nav>Home</nav><h1>Get paid</h1><p>Fast.</p></body></html>
+        """
+        let text = PageText.plainText(fromHTML: html)
+        #expect(text.hasPrefix("Invoicely & Co\nInvoices in 10 seconds"))
+        #expect(text.contains("Get paid"))
+        #expect(!text.contains("var x"))
+        #expect(!text.contains("Home"))
     }
 }

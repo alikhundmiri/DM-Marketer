@@ -8,10 +8,14 @@ nonisolated struct SharedTopic: Codable, Identifiable, Equatable {
     var name: String
     var promotionDescription: String
     var link: String
+    /// PromotionKind raw value; nil in copies written before kinds existed.
+    var kind: String? = nil
+
+    var promotionKind: PromotionKind { kind.flatMap(PromotionKind.init(rawValue:)) ?? .app }
 
     /// The product block that goes into the prompt.
     var promptText: String {
-        var text = "\(name): \(promotionDescription.prefix(ContextBudget.productCardLimit))"
+        var text = "\(name) (\(promotionKind.promptNoun)): \(promotionDescription.prefix(ContextBudget.productCardLimit))"
         if !link.isEmpty { text += "\nLink (only if it fits): \(link)" }
         return text
     }
