@@ -149,11 +149,8 @@ struct ComposerView: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Right-click anywhere").font(.subheadline.weight(.semibold))
-                    Text("Copy the tweet (or its link). Type your rough reply in X, select it, right-click → Services → Enhance Tweet Reply. It uses this card and dial.")
+                    Text("Copy the tweet (or its link). Type your rough reply in X, select it, right-click → Services → Enhance Tweet Reply. A SlydeBack panel opens, writes the reply and copies it: go back and press ⌘V. Also in the menu bar.")
                         .font(.callout).foregroundStyle(.secondary)
-                    if let note = store.lastServiceNote {
-                        Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }
                 }
             }
             .padding(24)

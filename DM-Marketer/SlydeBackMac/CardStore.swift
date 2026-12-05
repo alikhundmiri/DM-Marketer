@@ -24,9 +24,6 @@ final class CardStore {
         didSet { VoiceCardStore.defaults.set(voice, forKey: VoiceCardStore.key) }
     }
 
-    /// What the last right-click used, so a stale clipboard is easy to spot.
-    var lastServiceNote: String?
-
     var selected: SharedTopic? {
         cards.first { $0.id == selectedID } ?? cards.first
     }

@@ -19,15 +19,8 @@
 				<string>NSStringPboardType</string>
 				<string>public.utf8-plain-text</string>
 			</array>
-			<key>NSReturnTypes</key>
-			<array>
-				<string>NSStringPboardType</string>
-				<string>public.utf8-plain-text</string>
-			</array>
 			<key>NSRequiredContext</key>
 			<dict/>
-			<key>NSTimeout</key>
-			<string>60000</string>
 		</dict>
 	</array>
 </dict>
