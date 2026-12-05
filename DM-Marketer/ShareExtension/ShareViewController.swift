@@ -76,6 +76,9 @@ final class ShareModel {
     private var session: LanguageModelSession?
     private var generation: Task<Void, Never>?
     private var appleModelReady: Bool { session != nil }
+    /// The prewarmed session is unused and was made for this topic, so the first draft can reuse it.
+    private var sessionIsFresh = false
+    private var sessionTopicID: UUID?
 
     // MARK: Flow
 
@@ -96,6 +99,8 @@ final class ShareModel {
             }
             if topics.isEmpty {
                 phase = .failed("Open SlydeBack and add a card first (something you promote, or just you), then share again.")
+            } else if !DraftQuota.canDraft {
+                phase = .failed("You've used your \(DraftQuota.freeLimit) free drafts. Open SlydeBack to unlock unlimited drafts.")
             } else if appleModelReady {
                 phase = .composing
             } else {
@@ -108,12 +113,18 @@ final class ShareModel {
         switch SystemLanguageModel.default.availability {
         case .available:
             note("Apple model: available")
-            let session = LanguageModelSession(instructions: Self.instructions(for: selectedTopic))
-            session.prewarm()
-            self.session = session
+            makeSession(prewarm: true)
         case .unavailable(let reason):
             note("Apple model: unavailable — \(reason)")
         }
+    }
+
+    private func makeSession(prewarm: Bool) {
+        let session = LanguageModelSession(instructions: Self.instructions(for: selectedTopic))
+        if prewarm { session.prewarm() }
+        self.session = session
+        sessionTopicID = selectedTopic?.id
+        sessionIsFresh = true
     }
 
     private func extractInputs(_ items: [NSExtensionItem]) async -> (URL?, String) {
@@ -189,6 +200,14 @@ final class ShareModel {
                 draft = snapshot.content
             }
             try Task.checkCancellation()
+            draft = ReplyPrompt.clean(draft, kind: kind)
+            if draft.count > kind.characterLimit {
+                // One "make it shorter" pass; the model often overshoots the length rule.
+                let shorter = try await LanguageModelSession().respond(to: ReplyPrompt.shortenPrompt(draft, kind: kind)).content
+                try Task.checkCancellation()
+                let cleaned = ReplyPrompt.clean(shorter, kind: kind)
+                if !cleaned.isEmpty { draft = cleaned }
+            }
             note("generated in \(Int(Date().timeIntervalSince(t0) * 1000))ms")
             noteMemory("after generate")
             UsageStats.recordDraft(milliseconds: Int(Date().timeIntervalSince(t0) * 1000))
@@ -204,7 +223,8 @@ final class ShareModel {
             if case .exceededContextWindowSize = error, conversationLimit > 800 {
                 // Long thread: retry once with less of it.
                 conversationLimit = 800
-                self.session = LanguageModelSession(instructions: Self.instructions(for: topic))
+                makeSession(prewarm: false)
+                sessionIsFresh = false
                 await generate()
                 return
             }
@@ -228,8 +248,10 @@ final class ShareModel {
     func write() {
         guard context != nil, session != nil else { return }
         PitchLevel.lastUsed = level
-        // Fresh session per draft — one-shot task, no transcript worth keeping.
-        session = LanguageModelSession(instructions: Self.instructions(for: selectedTopic))
+        // Fresh session per draft — one-shot task, no transcript worth keeping. The first draft
+        // reuses the session prewarmed while the user was typing.
+        if !(sessionIsFresh && sessionTopicID == selectedTopic?.id) { makeSession(prewarm: false) }
+        sessionIsFresh = false
         startGenerating()
     }
 
@@ -251,7 +273,11 @@ final class ShareModel {
     func select(_ topic: SharedTopic) {
         guard topic.id != selectedTopic?.id else { return }
         selectedTopicID = topic.id
-        regenerate()
+        if phase == .composing {
+            if session != nil { makeSession(prewarm: true) }   // the role depends on the topic
+        } else {
+            regenerate()
+        }
     }
 
     func select(_ newKind: DraftKind) {
@@ -373,7 +399,10 @@ struct ShareSheetView: View {
             status("Reading the post…")
 
         case .composing:
-            composer
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { composer }
+            }
+            .scrollDismissesKeyboard(.interactively)
 
         case .writing, .drafted:
             ScrollView {
@@ -469,6 +498,14 @@ struct ShareSheetView: View {
                 }
             }
             .onAppear { messageFocused = true }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(hasMessage ? "Enhance" : "Write one for me", systemImage: "sparkles") { enhance() }
+                        .labelStyle(.titleAndIcon)
+                        .fontWeight(.semibold)
+                }
+            }
 
         if share.selectedTopic?.promotionKind != .me {
             Picker("How salesy", selection: $share.level) {
@@ -477,10 +514,7 @@ struct ShareSheetView: View {
             .pickerStyle(.segmented)
         }
 
-        Button {
-            messageFocused = false
-            share.write()
-        } label: {
+        Button { enhance() } label: {
             Label(hasMessage ? "Enhance" : "Write one for me", systemImage: "sparkles")
                 .font(.headline)
                 .frame(maxWidth: .infinity)
@@ -495,6 +529,11 @@ struct ShareSheetView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
         }
+    }
+
+    private func enhance() {
+        messageFocused = false
+        share.write()
     }
 
     private func status(_ text: String) -> some View {

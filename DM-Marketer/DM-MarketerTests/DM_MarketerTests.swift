@@ -167,7 +167,7 @@ struct ReplyPromptTests {
     @Test func justMeNeverPitches() {
         let p = ReplyPrompt.prompt(kind: .reply, level: .pitch, topic: me, conversation: "", roughMessage: "hi", voice: "")
         #expect(!p.contains("invitation to try it"))
-        #expect(p.contains("MY NOTES (about me)"))
+        #expect(p.contains("ABOUT ME (background"))
     }
 
     @Test func roughMessageIsCapped() {
@@ -181,6 +181,22 @@ struct ReplyPromptTests {
         let without = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "", roughMessage: "", voice: "")
         #expect(with.contains("MY VOICE"))
         #expect(!without.contains("MY VOICE"))
+    }
+
+    @Test func cleanStripsPreamblesGreetingsAndMarkdown() {
+        #expect(ReplyPrompt.clean("Sure, here is the rewritten message: I built **this**.", kind: .reply) == "I built this.")
+        #expect(ReplyPrompt.clean("Hey Pieter, you're right.\n\nAI is hard.", kind: .reply) == "You're right. AI is hard.")
+        #expect(ReplyPrompt.clean("Ali: so true", kind: .dm) == "So true")
+        #expect(ReplyPrompt.clean("Fair point — mostly.", kind: .reply) == "Fair point, mostly.")
+    }
+
+    @Test func cleanKeepsEmailParagraphs() {
+        #expect(ReplyPrompt.clean("Thanks for this.\n\nHappy to help.", kind: .email).contains("\n"))
+    }
+
+    @Test func connectLabelsNotesAsBackground() {
+        let p = ReplyPrompt.prompt(kind: .reply, level: .connect, topic: app, conversation: "", roughMessage: "", voice: "")
+        #expect(p.contains("do not mention or promote this"))
     }
 
     @Test func instructionsForbidInventedFacts() {

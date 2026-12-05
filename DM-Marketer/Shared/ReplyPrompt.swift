@@ -11,9 +11,26 @@ nonisolated enum DraftKind: String, CaseIterable, Identifiable {
 
     var format: String {
         switch self {
-        case .reply: "a public reply to the post, under 240 characters"
-        case .dm:    "a private X DM to the post's author, under 280 characters, that references something specific they said"
-        case .email: "a reply to the email, 3 to 5 short sentences, friendly and direct, signed off without a name"
+        case .reply: "a public reply to the post"
+        case .dm:    "a private X DM to the post's author"
+        case .email: "a reply to the email, friendly and direct, signed off without a name"
+        }
+    }
+
+    /// Hard length the draft must fit; drafts over it get one "make it shorter" pass.
+    var characterLimit: Int {
+        switch self {
+        case .reply: 240
+        case .dm:    280
+        case .email: 600
+        }
+    }
+
+    var lengthRule: String {
+        switch self {
+        case .reply: "At most 2 short sentences, under 240 characters."
+        case .dm:    "At most 3 short sentences, under 280 characters."
+        case .email: "3 to 5 short sentences."
         }
     }
 }
@@ -39,7 +56,7 @@ nonisolated enum PitchLevel: String, CaseIterable, Identifiable {
         case .mention:
             "Mention what I'm promoting once, briefly, only where it fits what they said. No call to action."
         case .pitch:
-            "Name what I'm promoting, say how it helps with what they said, include one concrete detail from my notes as proof, and end with a light invitation to try it."
+            "Name what I'm promoting, say in a few words how it helps with what they said, and end with a light invitation to try it."
         }
     }
 
@@ -67,6 +84,44 @@ nonisolated enum ReplyPrompt {
         """
     }
 
+    /// Second pass for a draft over the limit.
+    static func shortenPrompt(_ draft: String, kind: DraftKind) -> String {
+        "Shorten this to under \(kind.characterLimit) characters. Keep the main point and the first person. Output only the text.\n\n\(draft)"
+    }
+
+    /// Small models ignore some format rules, so enforce them on the finished draft.
+    static func clean(_ draft: String, kind: DraftKind) -> String {
+        var text = draft
+            .replacingOccurrences(of: " — ", with: ", ")
+            .replacingOccurrences(of: "—", with: ", ")
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "*", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if kind != .email {
+            text = text.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+        }
+        // Drop chatty preambles ("Sure, here is the rewritten message:") and greetings ("Hey Pieter,").
+        let preamble = /^(?i)(sure|okay|ok|here is|here's)[^:\n]{0,60}:\s*/
+        text = text.replacing(preamble, with: "")
+        if kind != .email {
+            let greeting = /^(?i)(hey|hi|hello)( [A-Za-z@_]+)?[,!]\s*/
+            text = text.replacing(greeting, with: "")
+        }
+        // Drop a speaker label like "Ali: " that the model sometimes prefixes.
+        if let colon = text.firstIndex(of: ":"),
+           text.distance(from: text.startIndex, to: colon) <= 20,
+           !text[..<colon].contains(" "), !text[..<colon].contains("@") {
+            text = String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+        }
+        if kind != .email, let first = text.first, first.isLowercase {
+            text = first.uppercased() + text.dropFirst()
+        }
+        return text
+    }
+
     static func prompt(
         kind: DraftKind,
         level: PitchLevel,
@@ -78,26 +133,36 @@ nonisolated enum ReplyPrompt {
         let rough = roughMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         let voiceText = voice.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        var sections = ["MY NOTES (\(topic.promotionKind == .me ? "about me" : "what I'm promoting")):\n\(topic.promptText)"]
+        let isMe = topic.promotionKind == .me
+        // On "Just connect" the notes are background only, so label them that way.
+        let notesLabel = isMe ? "ABOUT ME (background, only these facts are true)"
+            : level == .connect ? "BACKGROUND ABOUT ME (do not mention or promote this)"
+            : "WHAT I'M PROMOTING (only these facts are true)"
+        var sections = ["\(notesLabel):\n\(topic.promptText)"]
         if !voiceText.isEmpty {
             sections.append("MY VOICE (write the way I write):\n\(voiceText)")
         }
         sections.append("CONVERSATION:\n\(conversation)")
 
         if rough.isEmpty {
-            sections.append("TASK: Write \(kind.format).")
+            sections.append("TASK: Write \(kind.format). React to the specific point they made, then add one useful thought.")
         } else {
             sections.append("MY ROUGH MESSAGE:\n\(rough.prefix(roughMessageLimit))")
             sections.append("""
-            TASK: Rewrite my rough message as \(kind.format). Keep my meaning, my opinion and my first person. \
-            Make it fit what they said, make it clearer, and back it up with a detail from my notes where it helps. \
-            Don't add a different point.
+            TASK: Rewrite my rough message as \(kind.format). React to their point in a few words, \
+            then say what my rough message says, in my first person, tighter and clearer. \
+            Keep my meaning; don't add a different point.
             """)
         }
         // "Just me" has nothing to sell, so the dial only changes how much I talk about my own work.
-        sections.append(topic.promotionKind == .me
-            ? "Talk about my own work only if my rough message does or it clearly helps the conversation."
+        sections.append(isMe
+            ? "Mention my own work only if my rough message does."
             : level.instruction)
+        sections.append("""
+        RULES: \(kind.lengthRule) Don't repeat their words back to them. \
+        Never invent facts, clients, projects or numbers that aren't in my notes or my message. \
+        No greeting, no name at the start, no sign-off, no markdown.
+        """)
         return sections.joined(separator: "\n\n")
     }
 }

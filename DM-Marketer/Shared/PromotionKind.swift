@@ -96,4 +96,12 @@ nonisolated enum PromotionKind: String, CaseIterable, Identifiable, Codable {
         case .other: "on behalf of a person who wants to share something they made"
         }
     }
+
+    /// What the card compressor keeps from a long description.
+    var factsToKeep: String {
+        switch self {
+        case .me: "who they are, what they work on, what they know well, opinions they hold, things they've done, what they're looking for"
+        default: "what it is, who it's for, the problem it solves, standout features, results, price"
+        }
+    }
 }

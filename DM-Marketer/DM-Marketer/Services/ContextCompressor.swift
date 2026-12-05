@@ -114,8 +114,8 @@ enum ContextCompressor {
 
     private static func noteDown(_ chunk: String, kind: PromotionKind) async throws -> String {
         let session = LanguageModelSession(instructions: """
-        Pull out the useful facts about \(kind.promptNoun) from this text: what it is, who it's for, \
-        the problem it solves, standout features, results, price. Short bullet points, under 80 words. \
+        Pull out the useful facts about \(kind.promptNoun) from this text: \(kind.factsToKeep). \
+        Short bullet points, under 80 words. \
         If the text has nothing useful, reply with nothing.
         """)
         return try await session.respond(to: chunk).content
