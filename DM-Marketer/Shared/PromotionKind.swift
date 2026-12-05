@@ -5,13 +5,14 @@ import Foundation
 /// What the user is trying to get attention for. Drives the onboarding hint, the
 /// compressor's wording, and the writer's role in the share sheet prompt.
 nonisolated enum PromotionKind: String, CaseIterable, Identifiable, Codable {
-    case app, product, services, job, video, article, show, openSource, event, community, other
+    case app, me, product, services, job, video, article, show, openSource, event, community, other
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .app: "An app"
+        case .me: "Just me"
         case .product: "A product or shop"
         case .services: "My services"
         case .job: "Me, for a job"
@@ -28,6 +29,7 @@ nonisolated enum PromotionKind: String, CaseIterable, Identifiable, Codable {
     var symbol: String {
         switch self {
         case .app: "app.badge"
+        case .me: "person.wave.2"
         case .product: "bag"
         case .services: "briefcase"
         case .job: "person.crop.circle"
@@ -45,6 +47,7 @@ nonisolated enum PromotionKind: String, CaseIterable, Identifiable, Codable {
     var hint: String {
         switch self {
         case .app: "What it does, who it's for, the problem it fixes, price, platforms."
+        case .me: "Who you are, what you work on, what you know well, opinions you hold, what you're looking for."
         case .product: "What you sell, who buys it, what's different, price, where to get it."
         case .services: "What you do for clients, who you help, results you've got, how to hire you."
         case .job: "Your role, years of experience, what you're great at, what you're looking for."
@@ -62,6 +65,7 @@ nonisolated enum PromotionKind: String, CaseIterable, Identifiable, Codable {
     var promptNoun: String {
         switch self {
         case .app: "an app"
+        case .me: "the person themselves"
         case .product: "a product"
         case .services: "a freelance service"
         case .job: "a person looking for work"
@@ -79,6 +83,7 @@ nonisolated enum PromotionKind: String, CaseIterable, Identifiable, Codable {
     var promptRole: String {
         switch self {
         case .app: "on behalf of someone who makes an app"
+        case .me: "for a person building real connections and a public reputation; sound curious and knowledgeable, never salesy"
         case .product: "on behalf of someone who sells a product"
         case .services: "on behalf of a freelancer; show you know the problem before offering help"
         case .job: "on behalf of a person open to work; never pitch, mention availability only if it fits"

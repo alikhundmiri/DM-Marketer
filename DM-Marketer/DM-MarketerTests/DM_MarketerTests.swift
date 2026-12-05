@@ -138,3 +138,52 @@ struct PromotionInputTests {
         #expect(!text.contains("Home"))
     }
 }
+
+struct ReplyPromptTests {
+    let app = SharedTopic(id: UUID(), name: "Invoicer", promotionDescription: "Chases unpaid invoices. $9 once.", link: "")
+    let me = SharedTopic(id: UUID(), name: "Ali", promotionDescription: "iOS dev, on-device AI", link: "", kind: PromotionKind.me.rawValue)
+
+    @Test func roughMessageIsRewrittenNotReplaced() {
+        let p = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "post",
+                                   roughMessage: "  try my app, its cheap  ", voice: "")
+        #expect(p.contains("MY ROUGH MESSAGE:\ntry my app, its cheap"))
+        #expect(p.contains("Rewrite my rough message as a public reply"))
+        #expect(p.contains("Keep my meaning"))
+    }
+
+    @Test func emptyMessageWritesOneFromScratch() {
+        let p = ReplyPrompt.prompt(kind: .dm, level: .pitch, topic: app, conversation: "post", roughMessage: " ", voice: "")
+        #expect(!p.contains("ROUGH MESSAGE"))
+        #expect(p.contains("TASK: Write a private X DM"))
+    }
+
+    @Test func dialChangesHowHardItSells() {
+        let connect = ReplyPrompt.prompt(kind: .reply, level: .connect, topic: app, conversation: "", roughMessage: "hi", voice: "")
+        let pitch = ReplyPrompt.prompt(kind: .reply, level: .pitch, topic: app, conversation: "", roughMessage: "hi", voice: "")
+        #expect(connect.contains("Do not mention or pitch"))
+        #expect(pitch.contains("invitation to try it"))
+    }
+
+    @Test func justMeNeverPitches() {
+        let p = ReplyPrompt.prompt(kind: .reply, level: .pitch, topic: me, conversation: "", roughMessage: "hi", voice: "")
+        #expect(!p.contains("invitation to try it"))
+        #expect(p.contains("MY NOTES (about me)"))
+    }
+
+    @Test func roughMessageIsCapped() {
+        let long = String(repeating: "a", count: 2000)
+        let p = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "", roughMessage: long, voice: "")
+        #expect(p.filter { $0 == "a" }.count < ReplyPrompt.roughMessageLimit + 50)
+    }
+
+    @Test func voiceAppearsOnlyWhenSet() {
+        let with = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "", roughMessage: "", voice: "lowercase, short")
+        let without = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "", roughMessage: "", voice: "")
+        #expect(with.contains("MY VOICE"))
+        #expect(!without.contains("MY VOICE"))
+    }
+
+    @Test func instructionsForbidInventedFacts() {
+        #expect(ReplyPrompt.instructions(for: .app).contains("never invent"))
+    }
+}

@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 import FoundationModels
 import os
 
-// Share sheet entry point: read the post, write the draft right here with Apple Intelligence,
+// Share sheet entry point: read the post, let the user say roughly what they want to say,
+// then Apple Intelligence turns it into a reply that fits, with proof from their card.
 // Copy & close. Devices without Apple Intelligence are told so.
 
 class ShareViewController: UIViewController {
@@ -28,18 +29,12 @@ class ShareViewController: UIViewController {
 
 // MARK: - Model
 
-enum DraftKind: String, CaseIterable, Identifiable {
-    case reply = "Tweet reply"
-    case dm    = "X DM"
-    case email = "Email reply"
-    var id: String { rawValue }
-}
-
 @MainActor
 @Observable
 final class ShareModel {
     enum Phase: Equatable {
         case reading
+        case composing        // the user types their rough message and picks the dial
         case writing          // Apple model generating in the sheet
         case drafted          // draft ready to copy
         case failed(String)
@@ -61,9 +56,9 @@ final class ShareModel {
     var draft = ""
     var copied = false
     private var countedThisShare = false
-    /// Optional steer from the user, e.g. "show empathy, mention X, then pitch".
-    var hint = ""
-    static let hintLimit = 300
+    /// What the user roughly wants to say. Empty means "write one for me".
+    var roughMessage = ""
+    var level: PitchLevel = PitchLevel.lastUsed
     /// Characters of conversation sent to the model; lowered if the 4,096-token window overflows.
     private var conversationLimit = 3000
 
@@ -100,9 +95,9 @@ final class ShareModel {
                 return
             }
             if topics.isEmpty {
-                phase = .failed("Add what you're promoting in SlydeBack first, then share again.")
+                phase = .failed("Open SlydeBack and add a card first (something you promote, or just you), then share again.")
             } else if appleModelReady {
-                startGenerating()
+                phase = .composing
             } else {
                 phase = .failed("SlydeBack needs Apple Intelligence (iPhone 15 Pro or newer). Open the app to check your device.")
             }
@@ -181,7 +176,15 @@ final class ShareModel {
         let t0 = Date()
         noteMemory("before generate")
         do {
-            for try await snapshot in session.streamResponse(to: Self.prompt(kind: kind, topic: topic, context: context, conversationLimit: conversationLimit, hint: hint)) {
+            let prompt = ReplyPrompt.prompt(
+                kind: kind,
+                level: level,
+                topic: topic,
+                conversation: String(context.promptText.prefix(conversationLimit)),
+                roughMessage: roughMessage,
+                voice: VoiceCardStore.text
+            )
+            for try await snapshot in session.streamResponse(to: prompt) {
                 try Task.checkCancellation()
                 draft = snapshot.content
             }
@@ -221,13 +224,28 @@ final class ShareModel {
         generation = Task { await generate() }
     }
 
-    /// Cancels any draft still streaming and writes a fresh one with the current choices.
-    func regenerate() {
+    /// Writes a draft from the composer: improves the rough message, or writes one if it's empty.
+    func write() {
         guard context != nil, session != nil else { return }
-        UsageStats.recordRewrite()
+        PitchLevel.lastUsed = level
         // Fresh session per draft — one-shot task, no transcript worth keeping.
         session = LanguageModelSession(instructions: Self.instructions(for: selectedTopic))
         startGenerating()
+    }
+
+    /// Cancels any draft still streaming and writes a fresh one with the current choices.
+    func regenerate() {
+        guard phase != .composing else { return }
+        UsageStats.recordRewrite()
+        write()
+    }
+
+    /// Back to the composer, keeping what the user typed.
+    func editMessage() {
+        generation?.cancel()
+        draft = ""
+        copied = false
+        phase = .composing
     }
 
     func select(_ topic: SharedTopic) {
@@ -269,34 +287,7 @@ final class ShareModel {
     // MARK: Prompt
 
     static func instructions(for topic: SharedTopic?) -> String {
-        let role = (topic?.promotionKind ?? .app).promptRole
-        return """
-        You write short, human replies on social media \(role). \
-        Write like a real person, not a brand. Be specific to the post and the conversation around it. \
-        No hashtags, no links, no em dashes. Output only the message text.
-        """
-    }
-
-    static func prompt(kind: DraftKind, topic: SharedTopic, context: PostContext, conversationLimit: Int, hint: String) -> String {
-        let format: String
-        switch kind {
-        case .reply: format = "A public reply to the post. Under 240 characters. Add value first; mention what I'm promoting only if it fits naturally."
-        case .dm:    format = "A private X DM to the post's author. Under 280 characters. Reference something specific they said, then a soft mention of what I'm promoting."
-        case .email: format = "A reply to the email. 3–5 short sentences, friendly and direct, signed off without a name."
-        }
-        let voice = VoiceCardStore.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let voiceSection = voice.isEmpty ? "" : "\nMY VOICE (write the way I write):\n\(voice)\n"
-        let steer = hint.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hintSection = steer.isEmpty ? "" : "\nDIRECTION FROM ME (follow this when writing):\n\(steer.prefix(hintLimit))\n"
-        return """
-        WHAT I'M PROMOTING:
-        \(topic.promptText)
-        \(voiceSection)\(hintSection)
-        CONVERSATION:
-        \(context.promptText.prefix(conversationLimit))
-
-        FORMAT: \(format)
-        """
+        ReplyPrompt.instructions(for: topic?.promotionKind ?? .app)
     }
 
     // MARK: Diagnostics
@@ -313,16 +304,17 @@ final class ShareModel {
 
 // MARK: - View
 
-/// Drafts straight away with the last-used promotion; chips switch it. Everything else is behind ⋯.
+/// Composer first: the post, your rough message, the salesy dial, Enhance. Format and
+/// "What I read" are behind ⋯.
 struct ShareSheetView: View {
     @Bindable var share: ShareModel
-    @State private var steering = false
     @State private var showingPost = false
+    @FocusState private var messageFocused: Bool
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
-                if !share.topics.isEmpty, !share.isFailed { promotionPicker }
+                if !share.topics.isEmpty, !share.isFailed, share.phase != .reading { promotionPicker }
                 content
             }
             .padding(16)
@@ -336,7 +328,6 @@ struct ShareSheetView: View {
                 }
                 ToolbarItem(placement: .primaryAction) { moreMenu }
             }
-            .sheet(isPresented: $steering) { steerSheet }
             .sheet(isPresented: $showingPost) { postSheet }
         }
         .tint(Color(red: 1, green: 45 / 255, blue: 75 / 255))
@@ -381,10 +372,13 @@ struct ShareSheetView: View {
         case .reading:
             status("Reading the post…")
 
+        case .composing:
+            composer
+
         case .writing, .drafted:
             ScrollView {
                 if share.draft.isEmpty {
-                    status("Writing…")
+                    status(share.roughMessage.isEmpty ? "Writing…" : "Polishing your message…")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     Text(share.draft)
@@ -409,11 +403,17 @@ struct ShareSheetView: View {
                 .buttonBorderShape(.capsule)
                 .disabled(share.phase != .drafted || share.copied)
 
-                Button { share.regenerate() } label: {
-                    Label("Another", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
+                HStack {
+                    Button { share.editMessage() } label: {
+                        Label("Edit my message", systemImage: "pencil")
+                            .frame(maxWidth: .infinity)
+                    }
+                    Button { share.regenerate() } label: {
+                        Label("Another", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(share.phase != .drafted)
                 }
-                .disabled(share.phase != .drafted)
 
                 if !share.quotaText.isEmpty {
                     Text(share.quotaText)
@@ -429,6 +429,74 @@ struct ShareSheetView: View {
         }
     }
 
+    // MARK: Composer
+
+    private var hasMessage: Bool {
+        !share.roughMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @ViewBuilder
+    private var composer: some View {
+        if let target = share.context?.target {
+            Button { showingPost = true } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !target.handle.isEmpty {
+                        Text(target.name.isEmpty ? "@\(target.handle)" : "\(target.name) @\(target.handle)")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(target.text)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+
+        TextField("What do you want to say? Rough is fine.", text: $share.roughMessage, axis: .vertical)
+            .lineLimit(4...10)
+            .focused($messageFocused)
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onChange(of: share.roughMessage) { _, new in
+                if new.count > ReplyPrompt.roughMessageLimit {
+                    share.roughMessage = String(new.prefix(ReplyPrompt.roughMessageLimit))
+                }
+            }
+            .onAppear { messageFocused = true }
+
+        if share.selectedTopic?.promotionKind != .me {
+            Picker("How salesy", selection: $share.level) {
+                ForEach(PitchLevel.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        }
+
+        Button {
+            messageFocused = false
+            share.write()
+        } label: {
+            Label(hasMessage ? "Enhance" : "Write one for me", systemImage: "sparkles")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+
+        if !share.quotaText.isEmpty {
+            Text(share.quotaText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
     private func status(_ text: String) -> some View {
         Label { Text(text) } icon: { ProgressView() }
             .foregroundStyle(.secondary)
@@ -441,38 +509,12 @@ struct ShareSheetView: View {
             Picker("Format", selection: Binding(get: { share.kind }, set: { share.select($0) })) {
                 ForEach(DraftKind.allCases) { Text($0.rawValue).tag($0) }
             }
-            Button { steering = true } label: { Label("Tell it what to say…", systemImage: "text.bubble") }
             Button { showingPost = true } label: { Label("What I read", systemImage: "eye") }
                 .disabled(share.context == nil)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
         .disabled(share.phase == .reading)
-    }
-
-    private var steerSheet: some View {
-        NavigationStack {
-            Form {
-                TextField("e.g. be kind, mention the free tier", text: $share.hint, axis: .vertical)
-                    .lineLimit(1...4)
-                    .onChange(of: share.hint) { _, new in
-                        if new.count > ShareModel.hintLimit { share.hint = String(new.prefix(ShareModel.hintLimit)) }
-                    }
-            }
-            .navigationTitle("Tell it what to say")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { steering = false } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Write") {
-                        steering = false
-                        share.regenerate()
-                    }
-                    .disabled(share.hint.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-        .presentationDetents([.height(220)])
     }
 
     private var postSheet: some View {
