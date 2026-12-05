@@ -37,6 +37,21 @@ final class CardStore {
         selectedID = card.id
     }
 
+    /// Cards from "Import from your AI". A card with the same name is updated, not duplicated.
+    func importCards(_ result: CardImport.Result) {
+        for card in result.cards {
+            if let i = cards.firstIndex(where: { $0.name.caseInsensitiveCompare(card.name) == .orderedSame }) {
+                var updated = card
+                updated.id = cards[i].id
+                cards[i] = updated
+            } else {
+                cards.append(card)
+            }
+        }
+        if !result.voice.isEmpty { voice = result.voice }
+        if selected == nil || selectedID == nil { selectedID = cards.first?.id }
+    }
+
     func delete(_ id: UUID) {
         cards.removeAll { $0.id == id }
         if selectedID == id { selectedID = cards.first?.id }

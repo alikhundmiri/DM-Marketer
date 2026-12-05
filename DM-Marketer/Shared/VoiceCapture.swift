@@ -24,7 +24,7 @@ final class VoiceCapture {
             switch self {
             case .micDenied: "SlydeBack can't hear you. Turn on the microphone in Settings, or type instead."
             case .speechDenied: "Speech recognition is off for SlydeBack. Turn it on in Settings, or type instead."
-            case .unsupportedLanguage: "Voice isn't ready on this iPhone yet. Paste or type instead."
+            case .unsupportedLanguage: "Voice isn't ready on this device yet. Paste or type instead."
             case .noAudioFormat: "Couldn't start the microphone. Try again, or type instead."
             }
         }
@@ -97,9 +97,11 @@ final class VoiceCapture {
 
         guard await AVAudioApplication.requestRecordPermission() else { throw CaptureError.micDenied }
 
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .measurement, options: .duckOthers)
         try session.setActive(true, options: .notifyOthersOnDeactivation)
+        #endif
 
         if let locale = analyzerLocale {
             try await startAnalyzer(locale: locale)
@@ -193,7 +195,9 @@ final class VoiceCapture {
         level = 0
         append(volatile)
         volatile = ""
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
     func reset() {

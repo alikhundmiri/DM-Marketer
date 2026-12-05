@@ -7,6 +7,12 @@ struct MainView: View {
     @Bindable var store: CardStore
     @State private var editing: SharedTopic?
     @State private var showingVoice = false
+    @State private var adding: AddMode?
+
+    enum AddMode: String, Identifiable {
+        case choose, importer
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -25,7 +31,8 @@ struct MainView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Button { editing = newCard() } label: { Label("New card", systemImage: "plus") }
+                    Button { adding = .choose } label: { Label("New card", systemImage: "plus") }
+                    Button { adding = .importer } label: { Label("Import from your AI", systemImage: "square.and.arrow.down") }
                     Button { showingVoice = true } label: { Label("Your voice", systemImage: "waveform") }
                 }
                 .buttonStyle(.borderless)
@@ -43,10 +50,11 @@ struct MainView: View {
                 ContentUnavailableView {
                     Label("Add your first card", systemImage: "rectangle.stack.badge.plus")
                 } description: {
-                    Text("A card is what SlydeBack knows about you: an app you're building, your services, or just you.")
+                    Text("A card is what SlydeBack knows about you: your personal brand, an app you're building, your services, or the job you want. The quickest way: let ChatGPT, Claude, Grok or Gemini write them, since they already know you.")
                 } actions: {
-                    Button("New card") { editing = newCard() }
+                    Button("Import from your AI") { adding = .importer }
                         .buttonStyle(.borderedProminent)
+                    Button("Start from a template") { adding = .choose }
                 }
             }
         }
@@ -55,14 +63,18 @@ struct MainView: View {
             CardEditor(card: card) { store.upsert($0) }
                 .tint(lip)
         }
+        #if DEBUG
+        // For screenshots: open -a SlydeBack --args -debugOpen importer|choose
+        .onAppear { adding = UserDefaults.standard.string(forKey: "debugOpen").flatMap(AddMode.init(rawValue:)) }
+        #endif
+        .sheet(item: $adding) { mode in
+            NewCardSheet(store: store, startWithImport: mode == .importer)
+                .tint(lip)
+        }
         .sheet(isPresented: $showingVoice) {
             VoiceEditor(voice: $store.voice)
                 .tint(lip)
         }
-    }
-
-    private func newCard() -> SharedTopic {
-        SharedTopic(id: UUID(), name: "", promotionDescription: "", link: "", kind: PromotionKind.app.rawValue)
     }
 }
 

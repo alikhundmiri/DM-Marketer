@@ -4,7 +4,7 @@ import FoundationModels
 /// Turns a ramble (voice transcript) or a pasted blob (README, landing page, resume) into a
 /// Promotion card that fits the share sheet's budget. Apple's model has a 4,096-token window,
 /// so long input is summarised in chunks first, then the notes are condensed into the card.
-enum ContextCompressor {
+nonisolated enum ContextCompressor {
     @Generable
     struct Card {
         @Guide(description: "A short name for the thing being promoted, 1 to 5 words. Use its real name if one is given.")

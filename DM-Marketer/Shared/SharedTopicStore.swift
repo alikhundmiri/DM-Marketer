@@ -3,7 +3,7 @@ import Foundation
 // Compiled into both the app and the Share Extension.
 
 /// A plain copy of a Topic that the Share Extension can read.
-nonisolated struct SharedTopic: Codable, Identifiable, Equatable {
+nonisolated struct SharedTopic: Codable, Identifiable, Hashable {
     var id: UUID
     var name: String
     var promotionDescription: String

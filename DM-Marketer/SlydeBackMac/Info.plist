@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Talk about yourself or what you're working on, and SlydeBack turns it into a card. Speech is turned into text on this Mac and the audio isn't saved.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>SlydeBack turns what you say into text on this Mac to write your card.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>

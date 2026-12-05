@@ -204,3 +204,58 @@ struct ReplyPromptTests {
         #expect(ReplyPrompt.instructions(for: .app).contains("never invent"))
     }
 }
+
+struct CardImportTests {
+
+    /// How ChatGPT and Claude usually answer: a sentence, then a fenced block.
+    let reply = """
+    Here's your SlydeBack profile:
+
+    ```json
+    {
+      "slydeback": 1,
+      "voice": "Short, plain sentences. Casual, no emoji.",
+      "cards": [
+        {"type": "me", "name": "Ali", "about": "I build AI voice agents and iOS apps."},
+        {"type": "app", "name": "SlydeBack", "about": "An app that turns rough replies into good ones.", "link": "https://slydeback.alicodermaker.com"},
+        {"type": "Job search", "name": "PM role", "about": "Looking for a product role in Switzerland.", "link": "none"},
+        {"type": "app", "name": "", "about": "no name, dropped"}
+      ]
+    }
+    ```
+
+    Let me know if you want changes!
+    """
+
+    @Test func readsCardsAndVoiceFromAFencedReply() throws {
+        let result = try CardImport.parse(reply)
+        #expect(result.cards.map(\.name) == ["Ali", "SlydeBack", "PM role"])
+        #expect(result.cards.map(\.promotionKind) == [.me, .app, .job])
+        #expect(result.cards[1].link == "https://slydeback.alicodermaker.com")
+        #expect(result.cards[2].link == "")
+        #expect(result.voice == "Short, plain sentences. Casual, no emoji.")
+    }
+
+    @Test func curlyQuotesStillParse() throws {
+        let curly = "{\u{201C}cards\u{201D}: [{\u{201C}type\u{201D}: \u{201C}me\u{201D}, \u{201C}name\u{201D}: \u{201C}Ali\u{201D}, \u{201C}about\u{201D}: \u{201C}Builder.\u{201D}}]}"
+        #expect(try CardImport.parse(curly).cards.count == 1)
+    }
+
+    @Test func longAboutIsCappedAndUnknownTypeIsOther() throws {
+        let long = String(repeating: "word ", count: 300)
+        let result = try CardImport.parse("{\"cards\": [{\"type\": \"spaceship\", \"name\": \"X\", \"about\": \"\(long)\"}]}")
+        #expect(result.cards[0].promotionDescription.count <= ContextBudget.productCardLimit)
+        #expect(result.cards[0].promotionKind == .other)
+    }
+
+    @Test func plainTextIsRejected() {
+        #expect(throws: CardImport.Failure.self) { try CardImport.parse("Sure! What would you like to know?") }
+        #expect(throws: CardImport.Failure.self) { try CardImport.parse("{\"cards\": []}") }
+    }
+
+    @Test func promptAsksForJSONAndListsEveryType() {
+        let prompt = CardImport.prompt(for: .claude)
+        #expect(prompt.contains("ONLY this JSON"))
+        for kind in PromotionKind.allCases { #expect(prompt.contains(kind.rawValue)) }
+    }
+}
