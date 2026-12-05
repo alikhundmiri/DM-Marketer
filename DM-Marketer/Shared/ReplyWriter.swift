@@ -30,18 +30,29 @@ nonisolated enum ReplyWriter {
         let prompt = ReplyPrompt.prompt(kind: kind, level: level, topic: topic, conversation: conversation,
                                         roughMessage: roughMessage, voice: voice)
         var draft: String
-        if roughMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            draft = try await session.respond(to: prompt).content
-        } else {
-            let parts = try await session.respond(to: prompt, generating: Rewrite.self).content
-            draft = parts.reaction.trimmingCharacters(in: .whitespacesAndNewlines) + " "
-                + parts.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        var shortenModel = SystemLanguageModel.default
+        do {
+            if roughMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                draft = try await session.respond(to: prompt).content
+            } else {
+                let parts = try await session.respond(to: prompt, generating: Rewrite.self).content
+                draft = parts.reaction.trimmingCharacters(in: .whitespacesAndNewlines) + " "
+                    + parts.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        } catch LanguageModelSession.GenerationError.guardrailViolation {
+            // Apple's safety filter flags ordinary posts (seen on a harmless "offer AI to local
+            // businesses for free" tweet). Its permissive setting works for plain text only,
+            // so retry once that way.
+            shortenModel = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+            let retry = LanguageModelSession(model: shortenModel,
+                                             instructions: ReplyPrompt.instructions(for: topic.promotionKind))
+            draft = try await retry.respond(to: prompt).content
         }
         draft = ReplyPrompt.clean(draft, kind: kind)
         try Task.checkCancellation()
         if draft.count > kind.characterLimit {
             // One "make it shorter" pass; the model often overshoots the length rule.
-            let shorter = try await LanguageModelSession().respond(to: ReplyPrompt.shortenPrompt(draft, kind: kind)).content
+            let shorter = try await LanguageModelSession(model: shortenModel).respond(to: ReplyPrompt.shortenPrompt(draft, kind: kind)).content
             let cleaned = ReplyPrompt.clean(shorter, kind: kind)
             if !cleaned.isEmpty { draft = cleaned }
         }

@@ -52,7 +52,7 @@ nonisolated enum PitchLevel: String, CaseIterable, Identifiable {
     var instruction: String {
         switch self {
         case .connect:
-            "Do not mention or pitch what I'm promoting. Use my notes only as background so I sound like I know the topic. Focus on the person and what they said."
+            "Do not mention or pitch anything I work on, my job or my experience. Focus on the person and what they said."
         case .mention:
             "Mention what I'm promoting once, briefly, only where it fits what they said. No call to action."
         case .pitch:
@@ -134,11 +134,14 @@ nonisolated enum ReplyPrompt {
         let voiceText = voice.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let isMe = topic.promotionKind == .me
-        // On "Just connect" the notes are background only, so label them that way.
+        // On "Just connect" the card is left out: with it in the prompt, the small model pitched it
+        // anyway (seen on a job card: "open to relocating" in a plain agreement reply).
         let notesLabel = isMe ? "ABOUT ME (background, only these facts are true)"
-            : level == .connect ? "BACKGROUND ABOUT ME (do not mention or promote this)"
             : "WHAT I'M PROMOTING (only these facts are true)"
-        var sections = ["\(notesLabel):\n\(topic.promptText)"]
+        var sections: [String] = []
+        if isMe || level != .connect {
+            sections.append("\(notesLabel):\n\(topic.promptText)")
+        }
         if !voiceText.isEmpty {
             sections.append("MY VOICE (write the way I write):\n\(voiceText)")
         }

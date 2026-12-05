@@ -194,9 +194,10 @@ struct ReplyPromptTests {
         #expect(ReplyPrompt.clean("Thanks for this.\n\nHappy to help.", kind: .email).contains("\n"))
     }
 
-    @Test func connectLabelsNotesAsBackground() {
+    @Test func connectLeavesTheCardOut() {
         let p = ReplyPrompt.prompt(kind: .reply, level: .connect, topic: app, conversation: "", roughMessage: "", voice: "")
-        #expect(p.contains("do not mention or promote this"))
+        #expect(!p.contains("WHAT I'M PROMOTING"))
+        #expect(!p.contains(app.promotionDescription))
     }
 
     @Test func instructionsForbidInventedFacts() {
