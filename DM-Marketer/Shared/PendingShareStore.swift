@@ -9,6 +9,16 @@ import Foundation
 nonisolated enum PendingShareStore {
     static let appGroup = "group.com.alikhundmiri.dm-marketer"
 
+    /// Settings shared between the iOS app and its Share Extension. The Mac app has no
+    /// extension, so it uses its own defaults and needs no App Group.
+    static var sharedDefaults: UserDefaults {
+        #if os(macOS)
+        .standard
+        #else
+        UserDefaults(suiteName: appGroup) ?? .standard
+        #endif
+    }
+
     /// Shares older than this are dropped rather than surprising the user later.
     static let maxAge: TimeInterval = 60 * 60
 

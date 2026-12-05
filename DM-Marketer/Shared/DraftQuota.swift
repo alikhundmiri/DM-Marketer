@@ -11,7 +11,7 @@ nonisolated enum DraftQuota {
     private static let unlockedKey = "unlocked"
 
     private static var defaults: UserDefaults {
-        UserDefaults(suiteName: PendingShareStore.appGroup) ?? .standard
+        PendingShareStore.sharedDefaults
     }
 
     static var used: Int { defaults.integer(forKey: usedKey) }

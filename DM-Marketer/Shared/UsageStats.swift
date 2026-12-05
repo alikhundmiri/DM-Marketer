@@ -5,7 +5,7 @@ import Foundation
 /// Local-only counters for the test group. Nothing is uploaded; testers copy the report and send it.
 nonisolated enum UsageStats {
     private static var defaults: UserDefaults {
-        UserDefaults(suiteName: PendingShareStore.appGroup) ?? .standard
+        PendingShareStore.sharedDefaults
     }
 
     private static func bump(_ key: String, by n: Int = 1) {

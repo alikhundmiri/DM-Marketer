@@ -28,7 +28,7 @@ nonisolated enum SharedTopicStore {
     private static let lastUsedKey = "last-used-topic"
 
     private static var defaults: UserDefaults? {
-        UserDefaults(suiteName: PendingShareStore.appGroup)
+        PendingShareStore.sharedDefaults
     }
 
     static func save(_ topics: [SharedTopic]) {

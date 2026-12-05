@@ -16,7 +16,7 @@ nonisolated enum VoiceCardStore {
     static let key = "voice-card"
 
     static var defaults: UserDefaults {
-        UserDefaults(suiteName: PendingShareStore.appGroup) ?? .standard
+        PendingShareStore.sharedDefaults
     }
 
     static var text: String {

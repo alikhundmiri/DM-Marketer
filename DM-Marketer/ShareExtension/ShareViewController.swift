@@ -187,27 +187,16 @@ final class ShareModel {
         let t0 = Date()
         noteMemory("before generate")
         do {
-            let prompt = ReplyPrompt.prompt(
-                kind: kind,
-                level: level,
-                topic: topic,
+            draft = try await ReplyWriter.write(
+                session: session,
                 conversation: String(context.promptText.prefix(conversationLimit)),
                 roughMessage: roughMessage,
+                topic: topic,
+                level: level,
+                kind: kind,
                 voice: VoiceCardStore.text
             )
-            for try await snapshot in session.streamResponse(to: prompt) {
-                try Task.checkCancellation()
-                draft = snapshot.content
-            }
             try Task.checkCancellation()
-            draft = ReplyPrompt.clean(draft, kind: kind)
-            if draft.count > kind.characterLimit {
-                // One "make it shorter" pass; the model often overshoots the length rule.
-                let shorter = try await LanguageModelSession().respond(to: ReplyPrompt.shortenPrompt(draft, kind: kind)).content
-                try Task.checkCancellation()
-                let cleaned = ReplyPrompt.clean(shorter, kind: kind)
-                if !cleaned.isEmpty { draft = cleaned }
-            }
             note("generated in \(Int(Date().timeIntervalSince(t0) * 1000))ms")
             noteMemory("after generate")
             UsageStats.recordDraft(milliseconds: Int(Date().timeIntervalSince(t0) * 1000))

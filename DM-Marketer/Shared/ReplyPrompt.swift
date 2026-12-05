@@ -61,7 +61,7 @@ nonisolated enum PitchLevel: String, CaseIterable, Identifiable {
     }
 
     private static let key = "pitch-level"
-    private static var defaults: UserDefaults? { UserDefaults(suiteName: PendingShareStore.appGroup) }
+    private static var defaults: UserDefaults? { PendingShareStore.sharedDefaults }
 
     /// Remembered between shares. Defaults to the middle step.
     static var lastUsed: PitchLevel {

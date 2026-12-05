@@ -63,6 +63,7 @@
 		0A2342152F8BD7AE00E53B5D /* DM-MarketerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "DM-MarketerTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A23421F2F8BD7AE00E53B5D /* DM-MarketerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "DM-MarketerUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A2342602F8CA3DD00E53B5D /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0AD0B0002F9A000000E53B5D /* SlydeBack.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SlydeBack.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -79,6 +80,13 @@
 				Info.plist,
 			);
 			target = 0A2342052F8BD7AA00E53B5D /* DM-Marketer */;
+		};
+		0AD0B0012F9A000000E53B5D /* Exceptions for "SlydeBackMac" folder in "SlydeBackMac" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 0AD0B0062F9A000000E53B5D /* SlydeBackMac */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -114,6 +122,14 @@
 			path = ShareExtension;
 			sourceTree = "<group>";
 		};
+		0AD0B0022F9A000000E53B5D /* SlydeBackMac */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				0AD0B0012F9A000000E53B5D /* Exceptions for "SlydeBackMac" folder in "SlydeBackMac" target */,
+			);
+			path = SlydeBackMac;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -145,6 +161,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0AD0B0042F9A000000E53B5D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -156,6 +179,7 @@
 				0A2342222F8BD7AE00E53B5D /* DM-MarketerUITests */,
 				0A2342612F8CA3DE00E53B5D /* ShareExtension */,
 				0AC5A0012F95000000E53B5D /* Shared */,
+				0AD0B0022F9A000000E53B5D /* SlydeBackMac */,
 				0A99E4C22F9097C30004D368 /* Frameworks */,
 				0A2342072F8BD7AA00E53B5D /* Products */,
 			);
@@ -168,6 +192,7 @@
 				0A2342152F8BD7AE00E53B5D /* DM-MarketerTests.xctest */,
 				0A23421F2F8BD7AE00E53B5D /* DM-MarketerUITests.xctest */,
 				0A2342602F8CA3DD00E53B5D /* ShareExtension.appex */,
+				0AD0B0002F9A000000E53B5D /* SlydeBack.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -277,6 +302,29 @@
 			productReference = 0A2342602F8CA3DD00E53B5D /* ShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		0AD0B0062F9A000000E53B5D /* SlydeBackMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0AD0B0092F9A000000E53B5D /* Build configuration list for PBXNativeTarget "SlydeBackMac" */;
+			buildPhases = (
+				0AD0B0032F9A000000E53B5D /* Sources */,
+				0AD0B0042F9A000000E53B5D /* Frameworks */,
+				0AD0B0052F9A000000E53B5D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0AD0B0022F9A000000E53B5D /* SlydeBackMac */,
+				0AC5A0012F95000000E53B5D /* Shared */,
+			);
+			name = SlydeBackMac;
+			packageProductDependencies = (
+			);
+			productName = SlydeBack;
+			productReference = 0AD0B0002F9A000000E53B5D /* SlydeBack.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -301,6 +349,9 @@
 					0A23425F2F8CA3DD00E53B5D = {
 						CreatedOnToolsVersion = 26.3;
 					};
+					0AD0B0062F9A000000E53B5D = {
+						CreatedOnToolsVersion = 26.3;
+					};
 				};
 			};
 			buildConfigurationList = 0A2342012F8BD7AA00E53B5D /* Build configuration list for PBXProject "DM-Marketer" */;
@@ -323,6 +374,7 @@
 				0A2342142F8BD7AE00E53B5D /* DM-MarketerTests */,
 				0A23421E2F8BD7AE00E53B5D /* DM-MarketerUITests */,
 				0A23425F2F8CA3DD00E53B5D /* ShareExtension */,
+				0AD0B0062F9A000000E53B5D /* SlydeBackMac */,
 			);
 		};
 /* End PBXProject section */
@@ -356,6 +408,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0AD0B0052F9A000000E53B5D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -381,6 +440,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0A23425C2F8CA3DD00E53B5D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0AD0B0032F9A000000E53B5D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -754,6 +820,80 @@
 			};
 			name = Release;
 		};
+		0AD0B0072F9A000000E53B5D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SlydeBackMac/SlydeBackMac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 93K7NCG9TB;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SlydeBackMac/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SlydeBack;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.alikhundmiri.DM-Marketer";
+				PRODUCT_NAME = SlydeBack;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		0AD0B0082F9A000000E53B5D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SlydeBackMac/SlydeBackMac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 93K7NCG9TB;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SlydeBackMac/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SlydeBack;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.alikhundmiri.DM-Marketer";
+				PRODUCT_NAME = SlydeBack;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -798,6 +938,15 @@
 			buildConfigurations = (
 				0A23426D2F8CA3DF00E53B5D /* Debug */,
 				0A23426E2F8CA3DF00E53B5D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0AD0B0092F9A000000E53B5D /* Build configuration list for PBXNativeTarget "SlydeBackMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0AD0B0072F9A000000E53B5D /* Debug */,
+				0AD0B0082F9A000000E53B5D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
