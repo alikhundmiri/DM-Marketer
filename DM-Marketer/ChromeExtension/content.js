@@ -21,7 +21,7 @@
     editor: null,
     timer: null,
     port: null,
-    view: 'hidden',   // hidden | writing | done | offline | unavailable | nocards | error
+    view: 'hidden',   // hidden | ready | writing | done | offline | unavailable | nocards | error
     text: '',
     error: '',
     askedFor: '',     // the draft the current suggestion is for
@@ -70,10 +70,25 @@
   function attach(editor) {
     cancel();
     s.editor = editor;
-    s.view = 'hidden';
+    s.view = 'ready';
     s.dismissedFor = null;
     render();
+    getStatus(true).then((st) => {
+      if (s.editor !== editor || s.view !== 'ready') return;
+      if (st.offline) s.view = 'offline';
+      else if (st.ok && !st.available) s.view = 'unavailable';
+      else if (st.ok && !st.cards?.length) s.view = 'nocards';
+      render();
+    });
   }
+
+  // Clicking somewhere else on the page puts the "ready" strip away.
+  document.addEventListener('focusout', (e) => {
+    if (!s.editor || !s.editor.contains(e.target)) return;
+    setTimeout(() => {
+      if (s.view === 'ready' && !s.editor.contains(document.activeElement)) { s.view = 'hidden'; render(); }
+    }, 150);
+  }, true);
 
   function draftText() {
     return (s.editor?.innerText || '').replace(/ /g, ' ').trim();
@@ -105,7 +120,7 @@
     cancelRequest();
     clearTimeout(s.timer);
     const draft = draftText();
-    if (s.view !== 'offline') { s.view = 'hidden'; render(); }
+    if (s.view !== 'offline' && s.view !== 'unavailable' && s.view !== 'nocards') { s.view = 'ready'; render(); }
     if (draft.length < MIN_CHARS || draft === s.dismissedFor) return;
     s.timer = setTimeout(() => ask(false), PAUSE_MS);
   }
@@ -305,6 +320,12 @@
         <button class="primary" data-action="open">Open it</button><button class="ghost" data-action="dismiss">Esc</button></div>`;
     } else if (s.view === 'unavailable') {
       body = `<div class="row"><span class="dot warn"></span><span class="grow">${s.error ? esc(s.error) : 'Apple Intelligence is off on this Mac. Turn it on in System Settings.'}</span><button class="ghost" data-action="dismiss">Esc</button></div>`;
+    } else if (s.view === 'ready') {
+      const typed = draftText().length;
+      const hint = typed >= MIN_CHARS
+        ? 'Pause for a moment and SlydeBack suggests a reply. Or press ⌥ Space.'
+        : 'SlydeBack is ready. Type what you want to say, then pause. Or press ⌥ Space.';
+      body = `<div class="row"><span class="dot ok"></span><span class="grow muted small">${hint}</span><button class="ghost" data-action="dismiss">Esc</button></div>`;
     } else if (s.view === 'nocards') {
       body = `<div class="row"><span class="dot warn"></span><span class="grow">Add a card in SlydeBack for Mac first, so it knows about you.</span><button class="primary" data-action="open">Open it</button></div>`;
     } else if (s.view === 'error') {
@@ -347,6 +368,8 @@
         .over { color: #f4212e; }
         .dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
         .dot.warn { background: #f5a623; }
+        .dot.ok { background: #1f9d55; }
+        .small { font-size: 13px; }
         button { font: inherit; cursor: pointer; }
         .chip { border-radius: 12px; padding: 3px 10px; font-size: 12px; font-weight: 600; border: 1px solid ${c.border}; background: transparent; color: ${c.muted}; }
         .chip.on { background: #FF2D4B; border-color: #FF2D4B; color: #fff; }
