@@ -19,6 +19,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     status().then(sendResponse);
     return true; // answer asynchronously
   }
+  if (msg?.type === 'saveTake') {
+    fetch(`${BASE}/v1/takes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: String(msg.text || ''), post: String(msg.post || '') }),
+    }).then((r) => r.json()).then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+  }
   return false;
 });
 

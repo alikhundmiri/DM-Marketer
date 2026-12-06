@@ -7,6 +7,7 @@ struct MainView: View {
     @Bindable var store: CardStore
     @State private var editing: SharedTopic?
     @State private var showingVoice = false
+    @State private var showingTakes = false
     @State private var adding: AddMode?
 
     enum AddMode: String, Identifiable {
@@ -34,6 +35,7 @@ struct MainView: View {
                     Button { adding = .choose } label: { Label("New card", systemImage: "plus") }
                     Button { adding = .importer } label: { Label("Import from your AI", systemImage: "square.and.arrow.down") }
                     Button { showingVoice = true } label: { Label("Your voice", systemImage: "waveform") }
+                    Button { showingTakes = true } label: { Label("Your takes (\(TakeStore.shared.takes.count))", systemImage: "text.quote") }
                 }
                 .buttonStyle(.borderless)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,11 +66,18 @@ struct MainView: View {
                 .tint(lip)
         }
         #if DEBUG
-        // For screenshots: open -a SlydeBack --args -debugOpen importer|choose
-        .onAppear { adding = UserDefaults.standard.string(forKey: "debugOpen").flatMap(AddMode.init(rawValue:)) }
+        // For screenshots: open -a SlydeBack --args -debugOpen importer|choose|takes
+        .onAppear {
+            let open = UserDefaults.standard.string(forKey: "debugOpen")
+            if open == "takes" { showingTakes = true } else { adding = open.flatMap(AddMode.init(rawValue:)) }
+        }
         #endif
         .sheet(item: $adding) { mode in
             NewCardSheet(store: store, startWithImport: mode == .importer)
+                .tint(lip)
+        }
+        .sheet(isPresented: $showingTakes) {
+            TakesView(store: TakeStore.shared)
                 .tint(lip)
         }
         .sheet(isPresented: $showingVoice) {

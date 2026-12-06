@@ -25,6 +25,8 @@
     text: '',
     error: '',
     askedFor: '',     // the draft the current suggestion is for
+    takes: [],        // the user's takes SlydeBack for Mac is building this reply from
+    lastSaved: '',    // the last posted reply sent to the Mac as a take
     dismissedFor: null,
     ignoreInputUntil: 0,
   };
@@ -81,6 +83,26 @@
       render();
     });
   }
+
+  // ---------- Posted replies become takes ----------
+  // When you post a reply, its text is sent to SlydeBack for Mac (on this Mac only), which keeps
+  // it as one of your takes if "Save the replies I post on X" is on there.
+
+  function savePosted() {
+    if (!s.editor) return;
+    const text = draftText();
+    if (text.length < 15 || text === s.lastSaved) return;
+    s.lastSaved = text;
+    try { chrome.runtime.sendMessage({ type: 'saveTake', text, post: targetPost(s.editor) }); } catch { /* extension reloaded */ }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('[data-testid="tweetButtonInline"], [data-testid="tweetButton"]')) savePosted();
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && s.editor && s.editor.contains(e.target)) savePosted();
+  }, true);
 
   // Clicking somewhere else on the page puts the "ready" strip away.
   document.addEventListener('focusout', (e) => {
@@ -151,6 +173,7 @@
     cancelRequest();
     s.view = 'writing';
     s.text = '';
+    s.takes = [];
     s.askedFor = draft;
     s.dismissedFor = null;
     render();
@@ -159,7 +182,8 @@
     s.port = port;
     port.onMessage.addListener((m) => {
       if (s.port !== port) return;
-      if (m.type === 'partial') { s.text = m.text; render(); }
+      if (m.type === 'takes') { s.takes = m.takes || []; render(); }
+      else if (m.type === 'partial') { s.text = m.text; render(); }
       else if (m.type === 'done') { s.text = m.text; s.view = 'done'; s.port = null; port.disconnect(); render(); }
       else if (m.type === 'error') {
         s.port = null;
@@ -338,8 +362,15 @@
       const levels = LEVELS.map(([id, name]) =>
         `<button class="seg ${id === currentLevel() ? 'on' : ''}" data-action="level" data-id="${id}">${name}</button>`).join('');
       const count = s.text.length;
+      const norm = (t) => t.toLowerCase().replace(/<[^>]*>/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      const keptMine = !writing && s.text && norm(s.text) === norm(s.askedFor);
+      const using = keptMine
+        ? `<div class="takes">SlydeBack kept your words: it had nothing of yours to add without copying the post. Add a take on this in SlydeBack for Mac and it'll use it next time.</div>`
+        : s.takes.length
+        ? `<div class="takes">Using your take: “${esc(s.takes[0].length > 110 ? s.takes[0].slice(0, 110) + '…' : s.takes[0])}”${s.takes.length > 1 ? ` and ${s.takes.length - 1} more` : ''}</div>`
+        : '';
       body = `
-        <div class="suggestion">${shown}${writing ? '<span class="caret">▍</span>' : ''}</div>
+        <div class="suggestion">${shown}${writing ? '<span class="caret">▍</span>' : ''}</div>${using}
         <div class="row wrap">
           <span class="brand">SlydeBack${writing ? ' is writing' : ` · <span class="${count > 280 ? 'over' : ''}">${count}/280</span>`}</span>
           <span class="grow"></span>${cards}
@@ -360,6 +391,7 @@
           font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,${dark ? 0.6 : 0.18}); }
         .suggestion { font-size: 16px; line-height: 1.45; color: ${c.muted}; font-style: italic; white-space: pre-wrap; }
         .muted { color: ${c.muted}; }
+        .takes { font-size: 12px; color: ${c.muted}; border-left: 2px solid #FF2D4B; padding-left: 8px; }
         .caret { color: #FF2D4B; font-style: normal; }
         .row { display: flex; align-items: center; gap: 8px; }
         .wrap { flex-wrap: wrap; }

@@ -48,11 +48,14 @@ nonisolated enum Enhancer {
     ) async throws -> String {
         if let problem = availabilityProblem { throw Failure.unavailable(problem) }
         let conversation = await conversation(from: post)
+        let allTakes = await TakeStore.shared.takes
+        let matched = TakeMatcher.best(for: conversation, draft: roughMessage, in: allTakes)
         let session = LanguageModelSession(instructions: ReplyPrompt.instructions(for: topic.promotionKind))
         let draft = try await ReplyWriter.write(
             session: session,
             conversation: conversation.isEmpty ? "(no post given)" : conversation,
-            roughMessage: roughMessage, topic: topic, level: level, kind: kind, voice: voice
+            roughMessage: roughMessage, topic: topic, level: level, kind: kind, voice: voice,
+            takes: matched.map(\.text)
         )
         guard !draft.isEmpty else { throw Failure.empty }
         return draft

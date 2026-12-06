@@ -49,6 +49,7 @@ final class CardStore {
             }
         }
         if !result.voice.isEmpty { voice = result.voice }
+        TakeStore.shared.add(result.takes, source: .imported)
         if selected == nil || selectedID == nil { selectedID = cards.first?.id }
     }
 

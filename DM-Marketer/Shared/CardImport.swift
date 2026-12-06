@@ -47,6 +47,9 @@ nonisolated enum CardImport {
         {
           "slydeback": 1,
           "voice": "How I write: short or long sentences, casual or formal, emoji or not, words I like. 1 to 3 sentences.",
+          "takes": [
+            "One opinion I hold or a story, example or number I'd use to back up a point, in my words. 1 or 2 sentences."
+          ],
           "cards": [
             {
               "type": "me",
@@ -66,6 +69,8 @@ nonisolated enum CardImport {
         - One "me" card, plus one card for each project, product, service or goal I'm actively \
         promoting or looking for (at most 5 cards in total). Use "job" if I'm looking for a job.
         - Write each "about" in first person, as me, 60 to 90 words, under 600 characters.
+        - "takes": up to 15 of my strongest opinions, stories, examples and numbers, each one on \
+        its own, the way I'd say it in a reply. Opinions I've actually voiced, not generic ones.
         - Only facts you know or I told you. Never invent numbers, clients, results or links.
         """
     }
@@ -73,6 +78,7 @@ nonisolated enum CardImport {
     struct Result: Equatable {
         var cards: [SharedTopic]
         var voice: String
+        var takes: [String] = []
     }
 
     enum Failure: LocalizedError {
@@ -88,6 +94,7 @@ nonisolated enum CardImport {
     private struct Payload: Decodable {
         var voice: String?
         var cards: [Item]?
+        var takes: [String]?
     }
 
     private struct Item: Decodable {
@@ -115,7 +122,12 @@ nonisolated enum CardImport {
         }
         guard !cards.isEmpty else { throw Failure.noCards }
         let voice = (payload.voice ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return Result(cards: cards, voice: String(voice.prefix(ContextBudget.voiceCardLimit)))
+        let takes = (payload.takes ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.count >= 12 }
+            .prefix(Take.importLimit)
+            .map { ContextCompressor.fit($0, to: ReplyPrompt.takeCharacterLimit) }
+        return Result(cards: cards, voice: String(voice.prefix(ContextBudget.voiceCardLimit)), takes: Array(takes))
     }
 
     /// The outermost { ... } in the paste, with code fences and curly quotes tolerated.

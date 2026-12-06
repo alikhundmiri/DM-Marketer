@@ -12,7 +12,9 @@ import FoundationModels
 ///
 ///   GET  /v1/status  → {"ok", "available", "cards": [{id, name, kind}], "cardID", "level"}
 ///   POST /v1/reply   {post, draft, cardID?, level?, shorten?} → NDJSON lines:
-///        {"type":"partial","text":…} … then {"type":"done","text":…} or {"type":"error","message":…}
+///        {"type":"takes","takes":[…]} (the user's takes it's using), {"type":"partial","text":…} …
+///        then {"type":"done","text":…} or {"type":"error","message":…}
+///   POST /v1/takes   {text, post} → {"ok", "saved"}: a reply the user just posted on X
 @MainActor
 final class LocalBridge {
     static let shared = LocalBridge()
@@ -84,6 +86,10 @@ final class LocalBridge {
             send(status: "200 OK", json: statusJSON(), on: connection)
         case ("POST", "/v1/reply"):
             startReply(request.json, on: connection)
+        case ("POST", "/v1/takes"):
+            let saved = TakeStore.shared.addPosted((request.json["text"] as? String) ?? "",
+                                                   post: (request.json["post"] as? String) ?? "")
+            send(status: "200 OK", json: ["ok": true, "saved": saved], on: connection)
         case ("OPTIONS", _):
             send(status: "204 No Content", json: nil, on: connection)
         default:
@@ -91,7 +97,19 @@ final class LocalBridge {
         }
     }
 
+    private var warmedAt = Date.distantPast
+
+    /// The extension asks for status when you click into a reply box, so that's when the model
+    /// is loaded: a cold model took over a minute before its first word.
+    private func prewarm() {
+        guard Enhancer.availabilityProblem == nil, Date().timeIntervalSince(warmedAt) > 120 else { return }
+        warmedAt = Date()
+        let kind = CardStore.shared.selected?.promotionKind ?? .me
+        LanguageModelSession(instructions: ReplyPrompt.instructions(for: kind)).prewarm()
+    }
+
     private func statusJSON() -> [String: Any] {
+        prewarm()
         let store = CardStore.shared
         return [
             "ok": true,
@@ -100,6 +118,8 @@ final class LocalBridge {
             "cards": store.cards.map { ["id": $0.id.uuidString, "name": $0.name, "kind": $0.promotionKind.rawValue] },
             "cardID": store.selected?.id.uuidString ?? "",
             "level": store.level.rawValue,
+            "takes": TakeStore.shared.takes.count,
+            "saveReplies": TakeStore.shared.savePostedReplies,
         ]
     }
 
@@ -120,6 +140,7 @@ final class LocalBridge {
         let draft = String(((body["draft"] as? String) ?? "").prefix(ReplyPrompt.roughMessageLimit))
         let shorten = (body["shorten"] as? String) ?? ""
         let voice = store.voice
+        let allTakes = TakeStore.shared.takes
 
         connection.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8),
                         completion: .contentProcessed { _ in })
@@ -129,14 +150,22 @@ final class LocalBridge {
                 if let problem = Enhancer.availabilityProblem { throw Enhancer.Failure.unavailable(problem) }
                 let text: String
                 if !shorten.isEmpty {
-                    let out = try await LanguageModelSession().respond(to: ReplyPrompt.shortenPrompt(shorten, kind: .reply)).content
+                    let out = try await LanguageModelSession().respond(to: ReplyPrompt.shortenPrompt(shorten, kind: .reply),
+                                                                      options: GenerationOptions(maximumResponseTokens: DraftKind.reply.maxResponseTokens)).content
                     text = ReplyPrompt.clean(out, kind: .reply)
                 } else {
+                    // The user's own material for a short draft, picked on this Mac.
+                    let matched = TakeMatcher.best(for: post, draft: draft, in: allTakes)
+                    let ids = Set(matched.map(\.id))
+                    let examples = allTakes.lazy.filter { $0.source == .posted && !ids.contains($0.id) }
+                        .prefix(ReplyPrompt.examplesLimit).map { String($0.text.prefix(ReplyPrompt.takeCharacterLimit)) }
+                    await writer.send(["type": "takes", "takes": matched.map(\.text)])
                     let session = LanguageModelSession(instructions: ReplyPrompt.instructions(for: topic.promotionKind))
                     text = try await ReplyWriter.stream(
                         session: session,
                         conversation: post.isEmpty ? "(no post given)" : post,
-                        roughMessage: draft, topic: topic, level: level, kind: .reply, voice: voice
+                        roughMessage: draft, topic: topic, level: level, kind: .reply, voice: voice,
+                        takes: matched.map(\.text), examples: Array(examples)
                     ) { partial in
                         await writer.send(["type": "partial", "text": partial])
                     }

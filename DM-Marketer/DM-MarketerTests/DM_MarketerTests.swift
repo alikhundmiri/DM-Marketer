@@ -147,8 +147,8 @@ struct ReplyPromptTests {
         let p = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "post",
                                    roughMessage: "  try my app, its cheap  ", voice: "")
         #expect(p.contains("MY ROUGH MESSAGE:\ntry my app, its cheap"))
-        #expect(p.contains("Rewrite my rough message as a public reply"))
-        #expect(p.contains("Keep my meaning"))
+        #expect(p.contains("Turn my rough message into a public reply"))
+        #expect(p.contains("Keep my point"))
     }
 
     @Test func emptyMessageWritesOneFromScratch() {
@@ -203,6 +203,93 @@ struct ReplyPromptTests {
     @Test func instructionsForbidInventedFacts() {
         #expect(ReplyPrompt.instructions(for: .app).contains("never invent"))
     }
+
+    @Test func theirPostComesFirstAsContext() {
+        let p = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "@a: AI is a tool",
+                                   roughMessage: "hi there", voice: "")
+        #expect(p.hasPrefix("THEIR POST (context only; never quote or restate it):\n@a: AI is a tool"))
+        #expect(p.contains("Never copy sentences from their post"))
+    }
+
+    @Test func takesAndPastRepliesAppearOnlyWhenGiven() {
+        let with = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "", roughMessage: "hi there",
+                                      voice: "", takes: ["Slop is old.", "Second take.", "Third is dropped."],
+                                      examples: ["my old reply"])
+        let without = ReplyPrompt.prompt(kind: .reply, level: .mention, topic: app, conversation: "", roughMessage: "hi there", voice: "")
+        #expect(with.contains("MY TAKES"))
+        #expect(with.contains("- Slop is old."))
+        #expect(!with.contains("Third is dropped."))
+        #expect(with.contains("If one of my takes backs up my point"))
+        #expect(with.contains("REPLIES I POSTED BEFORE"))
+        #expect(!without.contains("MY TAKES"))
+        #expect(!without.contains("REPLIES I POSTED BEFORE"))
+    }
+}
+
+struct CopyCheckTests {
+    let post = "We use AI. We're not sorry. AI isn't slop, and it isn't a shortcut to bad work. It's a tool."
+
+    @Test func catchesARunCopiedFromThePost() {
+        #expect(ReplyPrompt.copiesPost("Well said. AI isn't slop, and it isn't a shortcut. I agree.",
+                                       post: post, roughMessage: "slop existed before AI"))
+    }
+
+    @Test func curlyApostrophesStillCount() {
+        #expect(ReplyPrompt.copiesPost("AI isn\u{2019}t slop, and it isn\u{2019}t fine", post: post, roughMessage: ""))
+    }
+
+    @Test func wordsFromMyOwnMessageAreAllowed() {
+        #expect(!ReplyPrompt.copiesPost("Like they said, it isn't a shortcut to bad work, but slop is old.",
+                                        post: post, roughMessage: "it isn't a shortcut to bad work, slop is old"))
+    }
+
+    @Test func aFreshReplyPasses() {
+        #expect(!ReplyPrompt.copiesPost("Slop is old. Content farms were pumping it out long before AI.",
+                                        post: post, roughMessage: "people speak of slop as if it didn't exist before AI"))
+    }
+
+    @Test func catchesAReshuffledCopy() {
+        let rebel = "We use AI. We're not sorry. AI isn't slop, and it isn't a shortcut to bad work. It's a tool. It lets a small studio take on the giants. That's the rebellion"
+        #expect(ReplyPrompt.copiesPost("AI isn't slop. It's a tool. That's the rebellion.", post: rebel, roughMessage: "slop existed before AI"))
+    }
+
+    @Test func catchesACardDump() {
+        let card = "I work across customer success, solutions engineering and voice AI deployment for clients like Swiggy, Flipkart, Amazon and HDFC Bank. I write production call prompts, evaluation frameworks and multilingual agents."
+        #expect(ReplyPrompt.dumpsCard("True. I work across customer success, solutions engineering and voice AI deployment for clients like Swiggy, Flipkart, Amazon and HDFC Bank.", card: card, roughMessage: "true"))
+        #expect(!ReplyPrompt.dumpsCard("True, I've seen this deploying voice AI for Swiggy.", card: card, roughMessage: "true"))
+    }
+
+    @Test func cleanDropsHashtagsAndFixesLoneI() {
+        #expect(ReplyPrompt.clean("Join the beta and tell me what you think! #iOS #X #Beta", kind: .reply) == "Join the beta and tell me what you think!")
+        #expect(ReplyPrompt.clean("same, i built a #SwiftUI thing", kind: .reply) == "Same, I built a SwiftUI thing")
+    }
+
+    @Test func fallbackIsMyMessageTidied() {
+        #expect(ReplyPrompt.fallback("people speak of slop as if it was new", kind: .reply) == "People speak of slop as if it was new")
+        #expect(ReplyPrompt.fallback("slop is old... <compare it to something>", kind: .reply) == "Slop is old")
+    }
+}
+
+struct TakeMatcherTests {
+    let takes = [
+        "Slop is old. Before AI we had SEO content farms, listicles, stock photo filler and asset-flip games on Steam.",
+        "I keep a context doc for every agent I run. Most bad AI output is bad context, not a bad model.",
+        "Prayer apps send notifications you swipe away. Real alarms get people to pray on time.",
+    ].map { Take(text: $0, source: .typed) }
+
+    @Test func findsTheTakeThatShareARareWord() {
+        let best = TakeMatcher.best(for: "AI isn't slop, and it isn't a shortcut to bad work.",
+                                    draft: "people speak of slop as if it didn't exist before AI", in: takes)
+        #expect(best.first?.text.hasPrefix("Slop is old") == true)
+    }
+
+    @Test func unrelatedPostsGetNothing() {
+        #expect(TakeMatcher.best(for: "Messi or Ronaldo? Settle it.", draft: "messi easily", in: takes).isEmpty)
+    }
+
+    @Test func noTakesNoMatch() {
+        #expect(TakeMatcher.best(for: "anything", draft: "at all", in: []).isEmpty)
+    }
 }
 
 struct CardImportTests {
@@ -220,7 +307,8 @@ struct CardImportTests {
         {"type": "app", "name": "SlydeBack", "about": "An app that turns rough replies into good ones.", "link": "https://slydeback.alicodermaker.com"},
         {"type": "Job search", "name": "PM role", "about": "Looking for a product role in Switzerland.", "link": "none"},
         {"type": "app", "name": "", "about": "no name, dropped"}
-      ]
+      ],
+      "takes": ["Slop existed long before AI: content farms, SEO spam.", "too short"]
     }
     ```
 
@@ -234,6 +322,7 @@ struct CardImportTests {
         #expect(result.cards[1].link == "https://slydeback.alicodermaker.com")
         #expect(result.cards[2].link == "")
         #expect(result.voice == "Short, plain sentences. Casual, no emoji.")
+        #expect(result.takes == ["Slop existed long before AI: content farms, SEO spam."])
     }
 
     @Test func curlyQuotesStillParse() throws {
