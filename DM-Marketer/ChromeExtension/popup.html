@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SlydeBack</title>
+<style>
+  body { margin: 0; width: 280px; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; color: #1d1d1f; }
+  .wrap { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 4px; background: #b0b0b6; flex-shrink: 0; }
+  .dot.ok { background: #1f9d55; } .dot.bad { background: #f5a623; }
+  h1 { font-size: 15px; margin: 0; }
+  a.button { display: inline-block; background: #FF2D4B; color: #fff; text-decoration: none; font-weight: 600; border-radius: 8px; padding: 7px 12px; }
+  .muted { color: #6a6a70; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row"><img src="icons/icon-32.png" width="22" height="22" alt=""><h1>SlydeBack</h1></div>
+  <div class="row"><span id="dot" class="dot"></span><span id="state">Checking your Mac…</span></div>
+  <div id="cards" class="muted"></div>
+  <div id="action"></div>
+  <div class="muted">On X, start a reply and pause. Your suggestion appears under the reply box. Tab to use it, ⌥ Space to ask now.</div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = service
         NSUpdateDynamicServices()
+        LocalBridge.shared.start()
     }
 
     /// Closing the cards window keeps SlydeBack in the menu bar for right-click.

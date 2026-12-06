@@ -15,7 +15,7 @@ nonisolated struct Rewrite {
     var message: String
 }
 
-/// Writes one draft. Shared so the iPhone share sheet and the Mac app behave the same.
+/// Writes one draft. Shared so every surface behaves the same.
 nonisolated enum ReplyWriter {
 
     static func write(
@@ -27,17 +27,41 @@ nonisolated enum ReplyWriter {
         kind: DraftKind,
         voice: String
     ) async throws -> String {
+        try await stream(session: session, conversation: conversation, roughMessage: roughMessage,
+                         topic: topic, level: level, kind: kind, voice: voice) { _ in }
+    }
+
+    /// Like `write`, but hands each partial draft to `onPartial` while the model writes, so the
+    /// browser extension can show the reply appearing. Returns the final, cleaned draft.
+    static func stream(
+        session: LanguageModelSession,
+        conversation: String,
+        roughMessage: String,
+        topic: SharedTopic,
+        level: PitchLevel,
+        kind: DraftKind,
+        voice: String,
+        onPartial: @Sendable (String) async -> Void
+    ) async throws -> String {
         let prompt = ReplyPrompt.prompt(kind: kind, level: level, topic: topic, conversation: conversation,
                                         roughMessage: roughMessage, voice: voice)
-        var draft: String
+        var draft = ""
         var shortenModel = SystemLanguageModel.default
         do {
             if roughMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                draft = try await session.respond(to: prompt).content
+                for try await snapshot in session.streamResponse(to: prompt) {
+                    draft = snapshot.content
+                    await onPartial(draft)
+                }
             } else {
-                let parts = try await session.respond(to: prompt, generating: Rewrite.self).content
-                draft = parts.reaction.trimmingCharacters(in: .whitespacesAndNewlines) + " "
-                    + parts.message.trimmingCharacters(in: .whitespacesAndNewlines)
+                for try await snapshot in session.streamResponse(to: prompt, generating: Rewrite.self) {
+                    let parts = snapshot.content
+                    draft = [parts.reaction, parts.message]
+                        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " ")
+                    await onPartial(draft)
+                }
             }
         } catch LanguageModelSession.GenerationError.guardrailViolation {
             // Apple's safety filter flags ordinary posts (seen on a harmless "offer AI to local
@@ -46,7 +70,10 @@ nonisolated enum ReplyWriter {
             shortenModel = SystemLanguageModel(guardrails: .permissiveContentTransformations)
             let retry = LanguageModelSession(model: shortenModel,
                                              instructions: ReplyPrompt.instructions(for: topic.promotionKind))
-            draft = try await retry.respond(to: prompt).content
+            for try await snapshot in retry.streamResponse(to: prompt) {
+                draft = snapshot.content
+                await onPartial(draft)
+            }
         }
         draft = ReplyPrompt.clean(draft, kind: kind)
         try Task.checkCancellation()
